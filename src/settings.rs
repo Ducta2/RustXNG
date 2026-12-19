@@ -135,6 +135,10 @@ pub struct Settings {
     pub fetch: FetchSettings,
     /// Model Context Protocol exposure.
     pub mcp: McpSettings,
+    /// Threat-intelligence collection (`/cti/extract` and scheduled jobs).
+    /// Only used by builds with the `cti` Cargo feature.
+    #[serde(default)]
+    pub cti: CtiSettings,
     /// Categories shown as tabs (upstream `categories_as_tabs`).
     #[serde(default, deserialize_with = "string_or_seq")]
     pub categories_as_tabs: Vec<String>,
@@ -159,6 +163,7 @@ impl Default for Settings {
             research: ResearchSettings::default(),
             fetch: FetchSettings::default(),
             mcp: McpSettings::default(),
+            cti: CtiSettings::default(),
             categories_as_tabs: Vec::new(),
             doi_resolvers: None,
         }
@@ -240,6 +245,83 @@ pub struct McpSettings {
     /// authenticating proxy.
     pub auth_token: String,
 }
+
+/// Threat-intelligence collection (`[cti]`).
+///
+/// The section parses in every build; the endpoint, store and scheduler
+/// exist only when the binary is built with `--features cti`.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(default)]
+pub struct CtiSettings {
+    pub enabled: bool,
+    /// SQLite file that remembers which items were already reported.
+    pub db_path: String,
+    /// Where scheduled jobs POST new items (n8n, Shuffle, Mattermost...).
+    /// Empty disables alerts.
+    pub webhook_url: String,
+    /// Optional `Authorization: Bearer` token sent to the webhook.
+    pub webhook_token: String,
+    /// Compare items with the store; off reports every item as new.
+    pub deduplicate: bool,
+    pub default_stix_version: String,
+    /// When not empty, `/cti/extract` requires `Authorization: Bearer <token>`.
+    pub api_token: String,
+    /// Seconds a report is reused for the same URL unless `force_refresh`.
+    pub cache_seconds: u64,
+    /// Domains never reported as indicators (the page's own host is always
+    /// skipped).
+    pub ignore_domains: Vec<String>,
+    /// Alert on a target's very first check. Off by default: the first
+    /// check records a baseline, so the webhook is not flooded with every
+    /// item the page already listed.
+    pub alert_on_first_run: bool,
+    /// Polled by the scheduler; empty means no background jobs.
+    pub targets: Vec<CtiTarget>,
+}
+
+impl Default for CtiSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            db_path: "data/cti_state.db".into(),
+            webhook_url: String::new(),
+            webhook_token: String::new(),
+            deduplicate: true,
+            default_stix_version: "2.1".into(),
+            api_token: String::new(),
+            cache_seconds: 300,
+            ignore_domains: Vec::new(),
+            alert_on_first_run: false,
+            targets: Vec::new(),
+        }
+    }
+}
+
+/// One page the CTI scheduler polls (`[[cti.targets]]`).
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(default)]
+pub struct CtiTarget {
+    pub name: String,
+    pub url: String,
+    pub interval_minutes: u64,
+    pub render_js: bool,
+    pub enabled: bool,
+}
+
+impl Default for CtiTarget {
+    fn default() -> Self {
+        Self {
+            name: String::new(),
+            url: String::new(),
+            interval_minutes: 360,
+            render_js: false,
+            enabled: true,
+        }
+    }
+}
+
+/// Shortest polling interval accepted for a CTI target.
+pub const CTI_MIN_INTERVAL_MINUTES: u64 = 5;
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(default)]
@@ -1340,6 +1422,7 @@ impl Settings {
                 "settings_schema_version must be {SETTINGS_SCHEMA_VERSION}"
             )));
         }
+        self.validate_cti()?;
         if std::time::Duration::try_from_secs_f64(self.outgoing.keepalive_expiry).is_err() {
             return Err(SettingsError::Validation(
                 "outgoing.keepalive_expiry must be a finite, nonnegative duration".into(),
@@ -1651,6 +1734,46 @@ impl Settings {
     }
 
     /// The cache backend is selected by name and must be usable as configured.
+    fn validate_cti(&self) -> Result<(), SettingsError> {
+        let cti = &self.cti;
+        if !cti.enabled {
+            return Ok(());
+        }
+        if cti.default_stix_version != "2.1" {
+            return Err(SettingsError::Validation(
+                "cti.default_stix_version must be \"2.1\"".into(),
+            ));
+        }
+        if !cti.webhook_url.is_empty()
+            && !matches!(
+                url::Url::parse(&cti.webhook_url).map(|url| url.scheme().to_string()),
+                Ok(scheme) if scheme == "http" || scheme == "https"
+            )
+        {
+            return Err(SettingsError::Validation(
+                "cti.webhook_url must be an http(s) URL".into(),
+            ));
+        }
+        for target in &cti.targets {
+            if !matches!(
+                url::Url::parse(target.url.trim()).map(|url| url.scheme().to_string()),
+                Ok(scheme) if scheme == "http" || scheme == "https"
+            ) {
+                return Err(SettingsError::Validation(format!(
+                    "cti.targets {:?}: url must be an absolute http(s) URL",
+                    target.name
+                )));
+            }
+            if target.interval_minutes < CTI_MIN_INTERVAL_MINUTES {
+                return Err(SettingsError::Validation(format!(
+                    "cti.targets {:?}: interval_minutes must be at least {CTI_MIN_INTERVAL_MINUTES}",
+                    target.name
+                )));
+            }
+        }
+        Ok(())
+    }
+
     fn validate_cache(&self) -> Result<(), SettingsError> {
         let backend = self.cache.backend.trim().to_ascii_lowercase();
         match backend.as_str() {

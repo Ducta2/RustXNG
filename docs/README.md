@@ -44,6 +44,7 @@ for a quick start, then use this index.
 
 - [openapi.yaml](openapi.yaml): the JSON API spec (`tools/test_openapi.py` detects drift from the code)
 - [CONTENT-API.md](CONTENT-API.md): `/map`, `/extract`, `/scrape`, `/crawl`, `/mcp`
+- [CTI.md](CTI.md): opt-in threat-intelligence collector (`/cti/extract`, STIX 2.1, Wazuh, scheduled targets)
 - [AGENT-OUTPUT.md](AGENT-OUTPUT.md): MCP output contract, token budgets, content-trust notice
 - [BENCHMARK-MULTILINGUAL.md](BENCHMARK-MULTILINGUAL.md): multilingual quality set and how to run it
 - [RANKING-QUALITY.md](RANKING-QUALITY.md): ranking terms, dedup changes, offline regression

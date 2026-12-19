@@ -15,8 +15,8 @@ pub use cache::{PageCache, ServedPage, ServedPageBody};
 #[cfg(test)]
 pub(crate) use direct::test_public_client;
 pub use direct::{
-    ConditionalHeaders, MAX_BODY_BYTES, PageContent, PageReader, ServedBody, classify_fetch_error,
-    is_fetchable, is_global, public_blocking_client,
+    ConditionalHeaders, MAX_BODY_BYTES, Markup, PageContent, PageReader, ServedBody,
+    classify_fetch_error, is_fetchable, is_global, public_blocking_client,
 };
 pub(crate) use direct::{public_client, public_resolver, validated_resolver};
 pub use language::AcceptLanguage;

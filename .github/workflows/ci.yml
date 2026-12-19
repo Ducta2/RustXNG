@@ -136,8 +136,10 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --no-install-recommends -y poppler-utils poppler-data
-      - name: Build and test with database engines
-        run: cargo test --locked --all-targets --features db-engines
+      - name: Build and test with database engines and CTI
+        run: cargo test --locked --all-targets --features db-engines,cti
+      - name: Clippy with CTI
+        run: cargo clippy --locked --all-targets --features cti -- -D warnings
       - run: cargo test --locked --features db-engines --test mysql -- --ignored
         env:
           MYSQL_TEST_PORT: ${{ job.services.mariadb.ports['3306'] }}

@@ -67,6 +67,7 @@ base64 = "0.23"
 tokio-postgres = { version = "0.7", optional = true }
 mysql = { version = "28.0.3", default-features = false, features = ["minimal"], optional = true }
 rusqlite = { version = "0.44", features = ["bundled"], optional = true }
+sha1 = { version = "0.11", optional = true }
 mongodb = { version = "3", default-features = false, features = ["bson-3", "compat-3-3-0", "rustls-tls"], optional = true }
 bson = { version = "3", optional = true }
 tantivy = { version = "0.27", default-features = false, features = ["mmap", "lz4-compression", "columnar-zstd-compression"] }
@@ -83,6 +84,9 @@ default = []
 # Opt in with --features db-engines.
 # Enables postgres, mysql, rusqlite, mongodb, and bson.
 db-engines = ["dep:tokio-postgres", "dep:mysql", "dep:rusqlite", "dep:mongodb", "dep:bson"]
+# Opt in with --features cti: the /cti/extract endpoint, the SQLite
+# deduplication store and the scheduled CTI collector (`[cti]` settings).
+cti = ["dep:rusqlite", "dep:sha1"]
 
 
 [dev-dependencies]

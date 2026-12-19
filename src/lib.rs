@@ -33,6 +33,8 @@ pub mod client;
 pub mod content;
 pub mod crawl;
 pub mod crawler;
+#[cfg(feature = "cti")]
+pub mod cti;
 pub mod diagnostics;
 pub mod engine;
 pub mod engines;

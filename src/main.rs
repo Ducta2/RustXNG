@@ -407,6 +407,18 @@ async fn run() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    // Scheduled CTI checks run only once the server is listening, and end
+    // with it.
+    #[cfg(feature = "cti")]
+    if let Some(Ok(collector)) = &state.cti {
+        rustxng::cti::scheduler::spawn(collector.clone(), stop_rx.clone());
+    }
+    #[cfg(not(feature = "cti"))]
+    if state.settings().cti.enabled {
+        tracing::warn!(
+            "cti.enabled is set but this binary was built without the `cti` feature; /cti/extract and scheduled CTI checks are unavailable"
+        );
+    }
     let limiter = state.limiter.clone();
     // Behind a proxy every client shares the proxy's address.
     let peers = PeerSlots::new(MAX_CONNECTIONS_PER_PEER, move |ip| {

@@ -720,6 +720,18 @@ struct FetchValidators<'a> {
     cache_key: Option<&'a str>,
 }
 
+/// A page's markup from [`PageReader::markup`].
+#[derive(Clone, Debug)]
+pub struct Markup {
+    pub html: String,
+    /// The address the page was finally served from, after redirects.
+    pub final_url: String,
+    /// Whether the JavaScript renderer produced `html`.
+    pub rendered: bool,
+    /// Why rendering was requested but the static markup was kept.
+    pub render_error: Option<String>,
+}
+
 /// Fetches pages and caches their extracted text.
 #[derive(Clone)]
 pub struct PageReader {
@@ -1290,23 +1302,9 @@ impl PageReader {
         language: &AcceptLanguage,
         conditional: &ConditionalHeaders,
     ) -> Result<Fetched, String> {
-        if self.source.is_some() {
-            return Err("raw reads require the direct page fetch provider".into());
-        }
-        if self.proxy_blocked {
-            return Err("page reads are unavailable with configured proxies: destination validation requires direct connections".into());
-        }
-        let parsed = reqwest::Url::parse(url).map_err(|_| "not a valid URL".to_string())?;
-        if !is_fetchable(&parsed) {
-            return Err("only public http(s) pages can be read".into());
-        }
-        let mut permit = None;
-        let mut fetched = tokio::time::timeout(
-            FETCH_TIMEOUT,
-            self.fetch_cached(parsed, language, true, origin, conditional, &mut permit),
-        )
-        .await
-        .map_err(|_| "the page took too long to load".to_string())??;
+        let mut fetched = self
+            .fetch_served_static(url, origin, language, conditional)
+            .await?;
         // The configured page renderer applies to markup served to
         // /scrape and /crawl the same way it does to read_page: a
         // JavaScript-built page is only readable after rendering. The
@@ -1343,6 +1341,99 @@ impl PageReader {
             }
         }
         Ok(fetched)
+    }
+
+    /// Whether a JavaScript page renderer is configured.
+    pub fn can_render(&self) -> bool {
+        !self.renderer_command.is_empty()
+    }
+
+    /// The markup of a page, rendered only when `render_js` asks for it.
+    ///
+    /// The checks of [`Self::raw`] apply (public destination, robots.txt on
+    /// every hop, body cap). Unlike `raw`, the configured renderer runs only
+    /// on request, and a failed render always falls back to the static
+    /// markup, reporting why in [`Markup::render_error`].
+    pub async fn markup(
+        &self,
+        url: &str,
+        language: &AcceptLanguage,
+        render_js: bool,
+    ) -> Result<Markup, String> {
+        let fetched = self
+            .fetch_served_static(url, None, language, &ConditionalHeaders::NONE)
+            .await?;
+        let (final_url, mut html, media_type) = match fetched.body {
+            PageBody::Text {
+                url,
+                content,
+                html_media_type,
+                ..
+            } => (url, content, html_media_type),
+            PageBody::Pdf { .. } => return Err("the page is a PDF, not markup".into()),
+            PageBody::NotModified { .. } => {
+                return Err("the page answered 304 Not Modified".into());
+            }
+        };
+        let mut rendered = false;
+        let mut render_error = None;
+        if render_js {
+            match media_type {
+                _ if self.renderer_command.is_empty() => {
+                    render_error = Some("no page renderer is configured".to_string());
+                }
+                None => render_error = Some("the page is not HTML".to_string()),
+                Some(media_type) => match super::render::render(
+                    &self.client,
+                    &self.renderer_command,
+                    final_url.clone(),
+                    media_type,
+                    html.clone(),
+                    language,
+                    self.max_body_bytes,
+                )
+                .await
+                {
+                    Ok(body) => {
+                        html = body;
+                        rendered = true;
+                    }
+                    Err(error) => render_error = Some(error.chars().take(200).collect()),
+                },
+            }
+        }
+        Ok(Markup {
+            html,
+            final_url: final_url.to_string(),
+            rendered,
+            render_error,
+        })
+    }
+
+    async fn fetch_served_static(
+        &self,
+        url: &str,
+        origin: Option<&reqwest::Url>,
+        language: &AcceptLanguage,
+        conditional: &ConditionalHeaders,
+    ) -> Result<Fetched, String> {
+        if self.source.is_some() {
+            return Err("raw reads require the direct page fetch provider".into());
+        }
+        if self.proxy_blocked {
+            return Err("page reads are unavailable with configured proxies: destination validation requires direct connections".into());
+        }
+        let parsed = reqwest::Url::parse(url).map_err(|_| "not a valid URL".to_string())?;
+        if !is_fetchable(&parsed) {
+            return Err("only public http(s) pages can be read".into());
+        }
+        let mut permit = None;
+        tokio::time::timeout(
+            FETCH_TIMEOUT,
+            self.fetch_cached(parsed, language, true, origin, conditional, &mut permit),
+        )
+        .await
+        .map_err(|_| "the page took too long to load".to_string())?
     }
 
     /// The pause the site's robots.txt asks for between two requests, when
