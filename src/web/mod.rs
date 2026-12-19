@@ -5,6 +5,8 @@
 //! `/about`, `/opensearch.xml`, `/healthz`, `/robots.txt` and `/static/*`.
 
 pub mod crawl_api;
+#[cfg(feature = "cti")]
+pub mod cti_api;
 pub mod extract_api;
 pub mod feeds;
 pub mod handlers;
@@ -45,16 +47,28 @@ pub struct AppState {
     pub limiter: Arc<limiter::Limiter>,
     /// Turns true when the server starts to stop, so open streams can finish.
     pub shutdown: watch::Receiver<bool>,
+    /// The CTI collector: `None` when `cti.enabled` is off, an error when
+    /// its store could not be opened.
+    #[cfg(feature = "cti")]
+    pub cti: Option<Result<Arc<crate::cti::Collector>, String>>,
 }
 
 impl AppState {
     pub fn new(searcher: Searcher) -> Self {
         let settings = searcher.settings.clone();
         let limiter = Arc::new(limiter::Limiter::from_settings(&settings));
+        #[cfg(feature = "cti")]
+        let cti = settings.cti.enabled.then(|| {
+            crate::cti::Collector::from_settings(&settings.cti, searcher.page_reader.clone())
+                .map(Arc::new)
+                .inspect_err(|error| tracing::error!("cti: {error}"))
+        });
         Self {
             searcher: Arc::new(searcher),
             base_url: None,
             limiter,
+            #[cfg(feature = "cti")]
+            cti,
             // Without a sender the signal never fires.
             shutdown: watch::channel(false).1,
         }
@@ -183,7 +197,7 @@ pub fn router_with_body_read_timeout(state: AppState, body_read_timeout: Duratio
     } else {
         None
     };
-    let router = Router::new()
+    let router = cti_routes(Router::new())
         .route("/", get(handlers::index))
         .route(
             "/search",
@@ -259,6 +273,16 @@ pub fn router_with_body_read_timeout(state: AppState, body_read_timeout: Duratio
     }
 }
 
+/// `/cti/extract`, in builds with the `cti` feature.
+fn cti_routes(router: Router<AppState>) -> Router<AppState> {
+    #[cfg(feature = "cti")]
+    let router = router.route(
+        "/cti/extract",
+        get(cti_api::extract_get).post(cti_api::extract_post),
+    );
+    router
+}
+
 /// Whether the `Accept` header names JSON with a non-zero quality.
 fn accepts_json(headers: &axum::http::HeaderMap) -> bool {
     headers
@@ -291,7 +315,13 @@ async fn format_extractor_errors(
             || accepts_json(request.headers())
             || matches!(
                 request.uri().path(),
-                "/scrape" | "/crawl" | "/map" | "/extract" | "/research" | "/autocompleter"
+                "/scrape"
+                    | "/crawl"
+                    | "/map"
+                    | "/extract"
+                    | "/cti/extract"
+                    | "/research"
+                    | "/autocompleter"
             );
     let response = next.run(request).await;
     if !wants_json {

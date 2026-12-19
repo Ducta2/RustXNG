@@ -1685,3 +1685,20 @@ disabled = true
 [mcp]
 http = false
 allowed_hosts = []
+
+# Threat-intelligence collection (only in binaries built with `--features cti`).
+# /cti/extract extracts CVEs, IOCs and incident records from a page, marks the
+# items never reported before (SQLite at db_path) and answers JSON, STIX 2.1
+# (OpenCTI) or NDJSON events (Wazuh). Scheduled targets go in [[cti.targets]];
+# see docs/CTI.md and deploy/cti/settings.cti.toml.
+[cti]
+enabled = false
+db_path = "data/cti_state.db"
+webhook_url = ""
+webhook_token = ""
+deduplicate = true
+default_stix_version = "2.1"
+api_token = ""
+cache_seconds = 300
+ignore_domains = []
+alert_on_first_run = false

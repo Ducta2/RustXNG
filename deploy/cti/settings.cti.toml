@@ -1,0 +1,36 @@
+# Example [cti] configuration for a SOC collector node.
+# Lay over the defaults with: rustxng -c deploy/cti/settings.cti.toml (see docs/CTI.md).
+# Build the binary with: cargo build --release --locked --features cti
+
+[search]
+# Needed only for targets with render_js = true (tools/page-renderer/README.md).
+page_renderer_command = ["node", "/opt/rustxng/tools/page-renderer/render.cjs"]
+
+[cti]
+enabled = true
+db_path = "/var/lib/rustxng/cti_state.db"
+# n8n / Shuffle / Mattermost incoming webhook. Leave empty to disable alerts.
+webhook_url = "http://n8n.soc.internal:5678/webhook/rustxng-cti"
+# Optional bearer token sent to the webhook (keep it out of version control).
+webhook_token = ""
+deduplicate = true
+default_stix_version = "2.1"
+# When set, /cti/extract requires "Authorization: Bearer <api_token>".
+api_token = ""
+cache_seconds = 300
+# Reference sites never reported as indicators (subdomains included).
+ignore_domains = ["github.com", "twitter.com", "x.com", "linkedin.com", "microsoft.com", "nvd.nist.gov", "cve.org", "mitre.org", "cisa.gov"]
+# The first check of a target records a baseline without alerting.
+alert_on_first_run = false
+
+[[cti.targets]]
+name = "Atlas Peak Cyber Incident Tracker"
+url = "https://www.atlaspeakresearch.com/cyber/"
+interval_minutes = 720 # 12 hours
+render_js = true
+
+[[cti.targets]]
+name = "0xblack Argus Feed"
+url = "https://0xblack.dev/argus/"
+interval_minutes = 360 # 6 hours
+render_js = false
