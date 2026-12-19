@@ -24,7 +24,7 @@ server logs a warning.
 ## What is extracted
 
 | Kind | How it is found | Fields |
-|------|-----------------|--------|
+| --- | --- | --- |
 | CVE | `CVE-YYYY-NNNN…` anywhere in the text, tables or embedded JSON | `cve_id`, `vendor`, `product`, `cvss`, `severity`, `exploited`, `context` |
 | IOC | SHA-256/SHA-1/MD5, global IPv4/IPv6, domains and URLs in visible text; hashes also in `href`, `title` and `data-*` attributes | `value`, `type`, `description`, `context` |
 | Incident | Table rows (or JSON records in `<script type="application/json">`, `__NEXT_DATA__`, `__NUXT_DATA__`) whose headers name a victim plus at least one other field | `date`, `victim`, `country`, `sector`, `type`, `scale`, `severity`, `severity_source` |
@@ -68,7 +68,7 @@ its item fingerprints. `changed` therefore ignores layout-only changes.
 `GET /cti/extract?url=…` or `POST /cti/extract` with a JSON body:
 
 | Parameter | Default | Meaning |
-|-----------|---------|---------|
+| --- | --- | --- |
 | `url` | required | Absolute http(s) URL |
 | `format` | `json` | `json`, `stix2` (adds `stix_bundle`) or `wazuh` (NDJSON, `application/x-ndjson`) |
 | `render_js` | `false` | Run the configured JavaScript renderer for this page |
@@ -109,7 +109,7 @@ The answer (`format=json`):
 Errors use the API's usual `{"error", "error_kind"}` shape:
 
 | Status | When |
-|--------|------|
+| --- | --- |
 | 400 / 422 | Bad parameters, or a POST body that is not the expected JSON |
 | 401 | Missing or wrong token (when `cti.api_token` is set) |
 | 404 | `cti.enabled = false` |
@@ -196,7 +196,7 @@ A complete example is in `deploy/cti/settings.cti.toml`. Run it with
 OpenCTI's file import or pushed with `pycti`'s `stix2.import_bundle`.
 
 | Extracted item | STIX objects |
-|----------------|--------------|
+| --- | --- |
 | IOC | `indicator` with a STIX pattern, `indicator_types: ["unknown"]` and `x_opencti_main_observable_type` |
 | CVE | `vulnerability` with `external_references` source `cve`; with a vendor or product, also a `software` SCO and a `has` relationship |
 | Incident | `incident` targeting an organization `identity`. A country with a known ISO 3166-1 code also gets a `location` that the incident targets |
